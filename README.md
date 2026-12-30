@@ -1,20 +1,21 @@
-# Buick Link iOS
+# Buick Link / Buick Dashboard
 
-Buick Link is an iPhone companion app prototype for transferring APK files over a local Wi-Fi network to a compatible vehicle head unit.
+iPhone companion prototype for the 2024 Buick Envision Plus project.
 
-## Current scope
+## Current iPhone prototype
 
-- Select an APK file on iPhone.
-- Serve the selected file over a local HTTP connection while the app is running in the foreground.
-- Provide a tokenized download URL and request logs.
-- Support HTTP range requests for clients that download files in chunks.
+- Dashboard tab with Sport, Technology, and Classic concept-cluster previews.
+- Existing local Wi-Fi file transfer tab is retained.
+- Vehicle profile notes the reported HF3 head-unit version.
 
-## Important limitations
+## Important status
 
-- This project does not bypass vehicle security, app-signature checks, HTTPS protections, or GM authentication controls.
-- DNS interception is not included in this initial build. iOS DNS proxy / Network Extension features require Apple entitlements and provisioning support; free sideloading may not provide them.
-- This repository does not yet contain a signed IPA. A successful simulator build is not an installable iPhone package.
+The dashboard screen currently changes only the preview rendered inside the iPhone app. It does **not** change the physical instrument cluster.
+
+Actual cluster theme control depends on a verified, supported interface between the head unit and the instrument cluster. No CAN-bus commands, firmware flashing, security bypass, or undocumented vehicle-control writes are included.
+
+The next engineering stage is to validate the vehicle's factory display modes and documented/authorized interfaces, then design a separate compatible head-unit component if the platform permits it.
 
 ## Build status
 
-Source code and build workflow are being prepared. Do not treat the app as tested until a real build and device test have completed.
+GitHub Actions must complete successfully before treating the source as build-tested. A simulator build is not a signed, installable iPhone IPA.
