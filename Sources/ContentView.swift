@@ -101,10 +101,10 @@ struct ContentView: View {
                             selectedFileName = url.lastPathComponent
                             copied = false
                         } catch {
-                            server.status = "文件读取失败：\\(error.localizedDescription)"
+                            server.status = "文件读取失败：\(error.localizedDescription)"
                         }
                     case .failure(let error):
-                        server.status = "选择文件失败：\\(error.localizedDescription)"
+                        server.status = "选择文件失败：\(error.localizedDescription)"
                     }
                 }
                 .onDisappear {
