@@ -146,7 +146,7 @@ final class LocalHTTPServer: ObservableObject {
             }
 
             let length = size == 0 ? 0 : end - start + 1
-            let filename = file.lastPathComponent.replacingOccurrences(of: "\" ", with: "")
+            let filename = file.lastPathComponent.replacingOccurrences(of: "\"", with: "_").replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
             var response = "HTTP/1.1 \(statusCode)\r\n"
             response += "Content-Type: application/vnd.android.package-archive\r\n"
             response += "Content-Length: \(length)\r\n"
