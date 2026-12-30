@@ -1,4 +1,4 @@
-name: iOS Build Check
+name: Buick Link iOS IPA Build
 
 on:
   push:
@@ -15,97 +15,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  simulator:
-    name: Build iOS Simulator app
-    runs-on: macos-15
-    timeout-minutes: 30
+  build-iphone:
+    name: Build unsigned iPhone IPA
+    # Separate Intel pool from the previously queued macOS-15 arm64 jobs.
+    runs-on: macos-15-intel
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Check Apple build tools
         run: |
-          set -o pipefail
+          set -euo pipefail
           xcode-select -p
           xcodebuild -version
           swift --version
 
       - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project and verify scheme
         run: |
-          set -o pipefail
+          set -euo pipefail
+          brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
           xcodegen generate --spec project.yml
           xcodebuild -list -project BuickLink.xcodeproj
 
-      - name: Build for iOS Simulator
+      - name: Build for iPhone device
         run: |
-          set -o pipefail
+          set -euo pipefail
           xcodebuild \
             -project BuickLink.xcodeproj \
             -scheme BuickLink \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee simulator-build.log
-
-      - name: Upload simulator app and build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: BuickLink-simulator-${{ github.run_number }}
-          path: |
-            DerivedData/Build/Products/Debug-iphonesimulator/BuickLink.app
-            simulator-build.log
-          if-no-files-found: warn
-          retention-days: 14
-
-  device-archive:
-    name: Create unsigned iOS device archive
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Select Xcode
-        run: |
-          set -o pipefail
-          xcode-select -p
-          xcodebuild -version
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project and verify scheme
-        run: |
-          set -o pipefail
-          xcodegen generate --spec project.yml
-          xcodebuild -list -project BuickLink.xcodeproj
-
-      - name: Archive for generic iOS device without signing
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project BuickLink.xcodeproj \
-            -scheme BuickLink \
-            -destination 'generic/platform=iOS' \
             -configuration Release \
-            -archivePath BuickLink-unsigned.xcarchive \
+            -sdk iphoneos \
             -derivedDataPath DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            archive 2>&1 | tee device-archive.log
+            build 2>&1 | tee iphoneos-build.log
 
-      - name: Upload unsigned archive and build log
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="DerivedData/Build/Products/Release-iphoneos/BuickLink.app"
+          test -d "$APP_PATH"
+          mkdir -p package/Payload
+          cp -R "$APP_PATH" package/Payload/BuickLink.app
+          (cd package && /usr/bin/zip -qry "$GITHUB_WORKSPACE/BuickLink-unsigned.ipa" Payload)
+          test -s BuickLink-unsigned.ipa
+
+      - name: Upload iPhone IPA and build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: BuickLink-unsigned-archive-${{ github.run_number }}
+          name: BuickLink-unsigned-ipa-${{ github.run_number }}
           path: |
-            BuickLink-unsigned.xcarchive
-            device-archive.log
+            BuickLink-unsigned.ipa
+            iphoneos-build.log
           if-no-files-found: warn
           retention-days: 14
