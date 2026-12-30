@@ -1,0 +1,48 @@
+format_version: '26'
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: ios
+
+trigger_map:
+  - push_branch: main
+    workflow: build-unsigned-ipa
+
+workflows:
+  build-unsigned-ipa:
+    title: Build unsigned iPhone IPA
+    meta:
+      bitrise.io:
+        stack: osx-xcode-latest-stable
+    steps:
+      - git-clone@8: {}
+      - script@1:
+          title: Generate Xcode project and build iPhone app
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -euo pipefail
+
+                cd "$BITRISE_SOURCE_DIR"
+                xcodebuild -version
+                brew install xcodegen
+                xcodegen generate --spec project.yml
+                xcodebuild -list -project BuickLink.xcodeproj
+
+                xcodebuild \
+                  -project BuickLink.xcodeproj \
+                  -scheme BuickLink \
+                  -configuration Release \
+                  -sdk iphoneos \
+                  -derivedDataPath DerivedData \
+                  CODE_SIGNING_ALLOWED=NO \
+                  CODE_SIGNING_REQUIRED=NO \
+                  CODE_SIGN_IDENTITY="" \
+                  build 2>&1 | tee iphoneos-build.log
+
+                APP_PATH="DerivedData/Build/Products/Release-iphoneos/BuickLink.app"
+                test -d "$APP_PATH"
+                mkdir -p package/Payload "$BITRISE_DEPLOY_DIR"
+                /usr/bin/ditto "$APP_PATH" package/Payload/BuickLink.app
+                (cd package && /usr/bin/zip -qry "$BITRISE_DEPLOY_DIR/BuickLink-unsigned.ipa" Payload)
+                test -s "$BITRISE_DEPLOY_DIR/BuickLink-unsigned.ipa"
+                cp iphoneos-build.log "$BITRISE_DEPLOY_DIR/iphoneos-build.log"
+      - deploy-to-bitrise-io@2: {}
