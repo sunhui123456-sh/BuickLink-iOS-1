@@ -7,12 +7,14 @@ on:
       - "Sources/**"
       - "Info.plist"
       - "project.yml"
+      - ".github/workflows/ios-build.yml"
   pull_request:
     branches: [main]
     paths:
       - "Sources/**"
       - "Info.plist"
       - "project.yml"
+      - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
 permissions:
@@ -25,7 +27,6 @@ concurrency:
 jobs:
   build-iphone:
     name: Build unsigned iPhone IPA
-    # One macOS job only; the hosted macOS pool is currently capacity constrained.
     runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
@@ -67,12 +68,17 @@ jobs:
       - name: Package unsigned IPA
         run: |
           set -euo pipefail
-          APP_PATH="DerivedData/Build/Products/Release-iphoneos/BuickLink.app"
-          test -d "$APP_PATH"
+          PRODUCTS_DIR="DerivedData/Build/Products/Release-iphoneos"
+          APP_PATH="$(find "$PRODUCTS_DIR" -maxdepth 1 -type d -name "*.app" -print -quit)"
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found in $PRODUCTS_DIR"
+            ls -la "$PRODUCTS_DIR"
+            exit 1
+          fi
           mkdir -p package/Payload
           cp -R "$APP_PATH" package/Payload/BuickLink.app
           (cd package && /usr/bin/zip -qry "$GITHUB_WORKSPACE/BuickLink-unsigned.ipa" Payload)
-          test -s BuickLink-unsigned.ipa
+          test -s "$GITHUB_WORKSPACE/BuickLink-unsigned.ipa"
 
       - name: Upload iPhone IPA and build log
         if: always()
