@@ -3,8 +3,16 @@ name: Buick Link iOS IPA Build
 on:
   push:
     branches: [main]
+    paths:
+      - "Sources/**"
+      - "Info.plist"
+      - "project.yml"
   pull_request:
     branches: [main]
+    paths:
+      - "Sources/**"
+      - "Info.plist"
+      - "project.yml"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +25,7 @@ concurrency:
 jobs:
   build-iphone:
     name: Build unsigned iPhone IPA
-    # Separate Intel pool from the previously queued macOS-15 arm64 jobs.
+    # One macOS job only; the hosted macOS pool is currently capacity constrained.
     runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
