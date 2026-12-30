@@ -68,8 +68,8 @@ struct ContentView: View {
                         Text("暂无请求记录")
                             .foregroundColor(.secondary)
                     } else {
-                        ForEach(Array(server.logs.enumerated()), id: \.offset) { _, item in
-                            Text(item)
+                        ForEach(Array(server.logs.enumerated()), id: \.offset) { entry in
+                            Text(entry.element)
                                 .font(.footnote)
                                 .textSelection(.enabled)
                         }
