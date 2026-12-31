@@ -117,10 +117,10 @@ struct ContentView: View {
                         copied = false
                         server.status = "已选择文件，等待启动服务"
                     } catch {
-                        server.status = "文件读取失败：\\(error.localizedDescription)"
+                        server.status = "文件读取失败：\(error.localizedDescription)"
                     }
                 case .failure(let error):
-                    server.status = "选择文件失败：\\(error.localizedDescription)"
+                    server.status = "选择文件失败：\(error.localizedDescription)"
                 }
             }
         }
