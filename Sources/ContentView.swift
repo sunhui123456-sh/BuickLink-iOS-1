@@ -8,6 +8,10 @@ struct ContentView: View {
     @State private var selectedFileName: String?
     @State private var copied = false
 
+    private var apkType: UTType {
+        UTType(filenameExtension: "apk") ?? .data
+    }
+
     var body: some View {
         TabView {
             NavigationView {
@@ -21,8 +25,10 @@ struct ContentView: View {
                                 .foregroundColor(.secondary)
                         }
 
-                        Button("选择 APK 文件") {
+                        Button {
                             showingImporter = true
+                        } label: {
+                            Text("选择 APK 文件")
                         }
                     }
 
@@ -78,38 +84,6 @@ struct ContentView: View {
                     }
                 }
                 .navigationTitle("Buick Link")
-                .fileImporter(
-                    isPresented: $showingImporter,
-                    allowedContentTypes: [.data],
-                    allowsMultipleSelection: false
-                ) { result in
-                    switch result {
-                    case .success(let urls):
-                        guard let url = urls.first else { return }
-                        let accessed = url.startAccessingSecurityScopedResource()
-                        defer {
-                            if accessed { url.stopAccessingSecurityScopedResource() }
-                        }
-                        do {
-                            let destination = FileManager.default.temporaryDirectory
-                                .appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
-                            if FileManager.default.fileExists(atPath: destination.path) {
-                                try FileManager.default.removeItem(at: destination)
-                            }
-                            try FileManager.default.copyItem(at: url, to: destination)
-                            server.setFile(destination)
-                            selectedFileName = url.lastPathComponent
-                            copied = false
-                        } catch {
-                            server.status = "文件读取失败：\(error.localizedDescription)"
-                        }
-                    case .failure(let error):
-                        server.status = "选择文件失败：\(error.localizedDescription)"
-                    }
-                }
-                .onDisappear {
-                    server.stop()
-                }
             }
             .tabItem {
                 Label("文件传输", systemImage: "arrow.up.arrow.down")
@@ -119,6 +93,41 @@ struct ContentView: View {
                 .tabItem {
                     Label("仪表主题", systemImage: "gauge.with.dots.needle.67percent")
                 }
+        }
+        // Attach the importer to the top-level view so the system presentation
+        // is not hosted by the nested Form/NavigationView hierarchy.
+        .fileImporter(
+            isPresented: $showingImporter,
+            allowedContentTypes: [apkType],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer {
+                    if accessed { url.stopAccessingSecurityScopedResource() }
+                }
+                do {
+                    let destination = FileManager.default.temporaryDirectory
+                        .appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+                    if FileManager.default.fileExists(atPath: destination.path) {
+                        try FileManager.default.removeItem(at: destination)
+                    }
+                    try FileManager.default.copyItem(at: url, to: destination)
+                    server.setFile(destination)
+                    selectedFileName = url.lastPathComponent
+                    copied = false
+                    server.status = "已选择文件，等待启动服务"
+                } catch {
+                    server.status = "文件读取失败：\(error.localizedDescription)"
+                }
+            case .failure(let error):
+                server.status = "选择文件失败：\(error.localizedDescription)"
+            }
+        }
+        .onDisappear {
+            server.stop()
         }
     }
 }
