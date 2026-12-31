@@ -4,7 +4,7 @@ import UIKit
 
 struct ContentView: View {
     @StateObject private var server = LocalHTTPServer()
-    @State private var showingImporter = false
+    @State private var showingDocumentPicker = false
     @State private var selectedFileName: String?
     @State private var copied = false
 
@@ -26,7 +26,7 @@ struct ContentView: View {
                         }
 
                         Button {
-                            showingImporter = true
+                            showingDocumentPicker = true
                         } label: {
                             Text("选择 APK 文件")
                         }
@@ -96,38 +96,68 @@ struct ContentView: View {
         }
         // Attach the importer to the top-level view so the system presentation
         // is not hosted by the nested Form/NavigationView hierarchy.
-        .fileImporter(
-            isPresented: $showingImporter,
-            allowedContentTypes: [apkType],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer {
-                    if accessed { url.stopAccessingSecurityScopedResource() }
-                }
-                do {
-                    let destination = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
-                    if FileManager.default.fileExists(atPath: destination.path) {
-                        try FileManager.default.removeItem(at: destination)
+        .sheet(isPresented: $showingDocumentPicker) {
+            APKDocumentPicker { result in
+                showingDocumentPicker = false
+                switch result {
+                case .success(let url):
+                    do {
+                        guard url.pathExtension.lowercased() == "apk" else {
+                            throw NSError(domain: "BuickLink", code: 1,
+                                          userInfo: [NSLocalizedDescriptionKey: "请选择 .apk 文件"])
+                        }
+                        let destination = FileManager.default.temporaryDirectory
+                            .appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+                        if FileManager.default.fileExists(atPath: destination.path) {
+                            try FileManager.default.removeItem(at: destination)
+                        }
+                        try FileManager.default.copyItem(at: url, to: destination)
+                        server.setFile(destination)
+                        selectedFileName = url.lastPathComponent
+                        copied = false
+                        server.status = "已选择文件，等待启动服务"
+                    } catch {
+                        server.status = "文件读取失败：\\(error.localizedDescription)"
                     }
-                    try FileManager.default.copyItem(at: url, to: destination)
-                    server.setFile(destination)
-                    selectedFileName = url.lastPathComponent
-                    copied = false
-                    server.status = "已选择文件，等待启动服务"
-                } catch {
-                    server.status = "文件读取失败：\(error.localizedDescription)"
+                case .failure(let error):
+                    server.status = "选择文件失败：\\(error.localizedDescription)"
                 }
-            case .failure(let error):
-                server.status = "选择文件失败：\(error.localizedDescription)"
             }
         }
         .onDisappear {
             server.stop()
+        }
+    }
+}
+
+
+private struct APKDocumentPicker: UIViewControllerRepresentable {
+    let completion: (Result<URL, Error>) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let apkType = UTType(filenameExtension: "apk") ?? .data
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [apkType], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let completion: (Result<URL, Error>) -> Void
+        init(completion: @escaping (Result<URL, Error>) -> Void) { self.completion = completion }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { return }
+            completion(.success(url))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            completion(.failure(NSError(domain: "BuickLink", code: NSUserCancelledError,
+                                         userInfo: [NSLocalizedDescriptionKey: "已取消选择"])))
         }
     }
 }
