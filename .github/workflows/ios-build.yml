@@ -28,7 +28,7 @@ permissions:
 
 concurrency:
   group: buicklink-ios-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-iphone:
