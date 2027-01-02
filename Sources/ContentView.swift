@@ -84,6 +84,9 @@ struct ContentView: View {
             }
             .tabItem { Label("文件传输", systemImage: "arrow.up.arrow.down") }
 
+            CarConnectionView()
+                .tabItem { Label("车机连接", systemImage: "car.side.wifi") }
+
             DashboardView()
                 .tabItem { Label("仪表主题", systemImage: "gauge.with.dots.needle.67percent") }
         }
