@@ -15,6 +15,7 @@ final class ADBServiceDiscovery: ObservableObject {
 
     private var pairingBrowser: NWBrowser?
     private var connectBrowser: NWBrowser?
+    private var legacyBrowser: NWBrowser?
     private let queue = DispatchQueue(label: "com.buicklink.adb-discovery", qos: .userInitiated)
 
     func start() {
@@ -30,12 +31,19 @@ final class ADBServiceDiscovery: ObservableObject {
             for: .bonjour(type: "_adb-tls-connect._tcp", domain: nil),
             using: .tcp
         )
+        let legacy = NWBrowser(
+            for: .bonjour(type: "_adb._tcp", domain: nil),
+            using: .tcp
+        )
 
         pairing.browseResultsChangedHandler = { [weak self] results, _ in
             self?.update(results: results, type: "ADB 配对服务")
         }
         connect.browseResultsChangedHandler = { [weak self] results, _ in
-            self?.update(results: results, type: "ADB 连接服务")
+            self?.update(results: results, type: "ADB TLS 连接服务")
+        }
+        legacy.browseResultsChangedHandler = { [weak self] results, _ in
+            self?.update(results: results, type: "ADB 传统 TCP 服务")
         }
 
         pairing.stateUpdateHandler = { [weak self] state in
@@ -44,18 +52,25 @@ final class ADBServiceDiscovery: ObservableObject {
         connect.stateUpdateHandler = { [weak self] state in
             self?.handle(state: state)
         }
+        legacy.stateUpdateHandler = { [weak self] state in
+            self?.handle(state: state)
+        }
 
         pairingBrowser = pairing
         connectBrowser = connect
+        legacyBrowser = legacy
         pairing.start(queue: queue)
         connect.start(queue: queue)
+        legacy.start(queue: queue)
     }
 
     func stop(clearStatus: Bool = true) {
         pairingBrowser?.cancel()
         connectBrowser?.cancel()
+        legacyBrowser?.cancel()
         pairingBrowser = nil
         connectBrowser = nil
+        legacyBrowser = nil
         if clearStatus { status = "扫描已停止" }
     }
 
@@ -103,5 +118,6 @@ final class ADBServiceDiscovery: ObservableObject {
     deinit {
         pairingBrowser?.cancel()
         connectBrowser?.cancel()
+        legacyBrowser?.cancel()
     }
 }
