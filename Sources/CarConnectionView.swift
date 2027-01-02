@@ -25,6 +25,9 @@ private final class CarConnectionModel: ObservableObject {
     @Published var pairing: [ADBEndpoint] = []
     @Published var connections: [ADBEndpoint] = []
     @Published var pairingCode = ""
+    @Published var manualHost = ""
+    @Published var manualPairPort = "37001"
+    @Published var manualConnectPort = "37002"
     @Published var output = ""
     @Published var busy = false
 
@@ -53,6 +56,33 @@ private final class CarConnectionModel: ObservableObject {
         status = snapshot.status
         pairing = snapshot.pairing
         connections = snapshot.connections
+    }
+
+    func pairManual() {
+        guard let endpoint = manualEndpoint(portText: manualPairPort, kind: "pairing") else { return }
+        pair(endpoint)
+    }
+
+    func readManual() {
+        guard let endpoint = manualEndpoint(portText: manualConnectPort, kind: "connection") else { return }
+        readInfo(endpoint)
+    }
+
+    func manualConnectionEndpoint() -> ADBEndpoint? {
+        manualEndpoint(portText: manualConnectPort, kind: "connection")
+    }
+
+    private func manualEndpoint(portText: String, kind: String) -> ADBEndpoint? {
+        let host = manualHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty else {
+            output = "请填写笔记本连接 iPhone 热点时显示的 IP 地址。"
+            return nil
+        }
+        guard let port = Int(portText), (1...65535).contains(port) else {
+            output = "端口必须是 1 到 65535 之间的数字。"
+            return nil
+        }
+        return ADBEndpoint(name: "Windows TCP 转发", host: host, port: port, kind: kind)
     }
 
     func pair(_ endpoint: ADBEndpoint) {
@@ -130,6 +160,34 @@ struct CarConnectionView: View {
                     }
                 } footer: {
                     Text("让 iPhone 和车机连接同一个 Wi-Fi/热点，并在车机端打开无线调试。配对码需要在车机的“使用配对码配对设备”页面查看。")
+                }
+
+                Section("手动地址（电脑转发时使用）") {
+                    TextField("笔记本连接 iPhone 热点的 IP", text: $model.manualHost)
+                        .keyboardType(.numbersAndPunctuation)
+                    TextField("配对转发端口", text: $model.manualPairPort)
+                        .keyboardType(.numberPad)
+                    TextField("连接转发端口", text: $model.manualConnectPort)
+                        .keyboardType(.numberPad)
+                    Button("手动配对") {
+                        model.pairManual()
+                    }
+                    .disabled(model.busy)
+                    Button("手动读取车机信息") {
+                        model.readManual()
+                    }
+                    .disabled(model.busy)
+                    if apkURL != nil {
+                        Button("通过手动转发安装已选 APK") {
+                            if let endpoint = model.manualConnectionEndpoint() {
+                                pendingInstall = endpoint
+                                showingInstallConfirmation = true
+                            }
+                        }
+                        .disabled(model.busy)
+                    }
+                } footer: {
+                    Text("如果 iPhone 通过个人热点连接笔记本、车机又连接笔记本的移动热点，mDNS 可能被 NAT 隔开。先在 Windows 网络桥里设置转发，再把笔记本的 iPhone 热点侧 IP 和转发端口填在这里。")
                 }
 
                 Section("待配对服务") {
