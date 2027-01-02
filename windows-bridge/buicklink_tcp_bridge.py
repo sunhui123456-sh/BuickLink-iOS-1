@@ -171,7 +171,11 @@ class BuickLinkBridgeApp:
 
         try:
             pair_server = RelayServer((listen_ip, pair_listen), (car_ip, pair_target), self._log)
-            connect_server = RelayServer((listen_ip, connect_listen), (car_ip, connect_target), self._log)
+            try:
+                connect_server = RelayServer((listen_ip, connect_listen), (car_ip, connect_target), self._log)
+            except OSError:
+                pair_server.server_close()
+                raise
             self.servers = [pair_server, connect_server]
 
             for server in self.servers:
