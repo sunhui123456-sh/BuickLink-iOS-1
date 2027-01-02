@@ -77,6 +77,20 @@ APK 中出现 Shizuku ADB 组件类名、配对码接收器、ADB mDNS 类和 Co
 
 ## 3. DNS 劫持安装器
 
+### 3.1 严重证书密钥风险
+
+对 `module_hijack.bin` 中的 PEM 材料做了本地静态校验：
+
+- 找到一把 EC 私钥；没有复制或导出私钥内容。
+- 该私钥的公钥与归档内的 `EM OV TLS CA - G3C` CA 证书匹配。
+- 证书 SHA-256 指纹为 `CB6E15165AC802E9B3F993F16C25D41F4E81C21EBDE71AE1B012AC00BF9C7C3F`；同一密钥的交叉签名证书指纹为 `7485B51C0ED192878FA1D2F948FB529AE1842CC5086C4B67F7BE5B2039DE9489`。
+- 本地验证显示其中一张中间 CA 证书的签名可由随附的 emSign 根链证书验证。
+
+公开安全通告已将 EM OV TLS CA - G3C 列入 eMudhra 受影响/被撤销的中间 CA 证书清单。安装器内嵌其匹配私钥属于严重安全风险，可能被用于签发冒充网站的 TLS 证书。
+
+**处理结论：不要运行、分发或复用该 DNS 劫持安装器；BuickLink 不会包含这些 PEM 私钥/证书，也不会实现 HTTPS 中间人伪装。** 只保留不解密 TLS 的用户授权 ADB TCP 转发方案。
+
+
 归档中可见模块线索：
 
 - 核心网关模块：DNS/HTTP/HTTPS 监听和文件服务线程；
