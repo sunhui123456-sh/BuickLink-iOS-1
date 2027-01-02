@@ -81,7 +81,10 @@ final class ADBServiceDiscovery: ObservableObject {
             // Keep both browser result sets by merging with the current list.
             let retained = self.services.filter { $0.serviceType != type }
             self.services = (retained + mapped).sorted {
-                ($0.serviceType, $0.displayName) < ($1.serviceType, $1.displayName)
+                if $0.serviceType == $1.serviceType {
+                    return $0.displayName < $1.displayName
+                }
+                return $0.serviceType < $1.serviceType
             }
             self.status = self.services.isEmpty
                 ? "扫描中，暂未发现 ADB 服务"
