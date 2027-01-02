@@ -1,7 +1,6 @@
 import Foundation
 import Network
 import Combine
-import CryptoKit
 import Darwin
 
 final class LocalHTTPServer: ObservableObject {
@@ -10,7 +9,7 @@ final class LocalHTTPServer: ObservableObject {
     @Published private(set) var downloadURL: String?
     @Published private(set) var logs: [String] = []
 
-    private let queue = DispatchQueue(label: "com.buicklink.http")
+    private let queue = DispatchQueue(label: "com.buicklink.http", qos: .userInitiated)
     private let port = NWEndpoint.Port(rawValue: 8765)!
     private var listener: NWListener?
     private var token = UUID().uuidString.replacingOccurrences(of: "-", with: "")
@@ -19,18 +18,21 @@ final class LocalHTTPServer: ObservableObject {
     var fileURL: URL? { selectedFile }
 
     func setFile(_ url: URL) {
-        selectedFile = url
         if isRunning { stop() }
+        selectedFile = url
         status = "已选择文件，等待启动"
+        appendLog("已载入文件：\(url.lastPathComponent)")
     }
 
     func start() {
-        guard let file = selectedFile else {
-            status = "请先选择 APK 文件"
+        guard listener == nil else {
+            status = isRunning ? "服务运行中" : "服务正在启动"
             return
         }
-        guard FileManager.default.fileExists(atPath: file.path) else {
+        guard let file = selectedFile,
+              FileManager.default.fileExists(atPath: file.path) else {
             status = "文件不存在，请重新选择"
+            appendLog("启动失败：待传输文件不存在")
             return
         }
 
@@ -42,20 +44,30 @@ final class LocalHTTPServer: ObservableObject {
             }
             newListener.stateUpdateHandler = { [weak self] state in
                 DispatchQueue.main.async {
+                    guard let self else { return }
                     switch state {
                     case .ready:
-                        guard let self else { return }
                         self.isRunning = true
-                        let ip = self.localIPAddress() ?? "请查看手机 Wi-Fi 地址"
-                        self.downloadURL = "http://\(ip):8765/download/\(self.token)"
-                        self.status = "服务运行中"
+                        if let ip = self.localIPAddress() {
+                            self.downloadURL = "http://\(ip):8765/download/\(self.token)"
+                            self.status = "服务运行中"
+                            self.appendLog("局域网服务已启动，端口 8765")
+                        } else {
+                            self.downloadURL = nil
+                            self.status = "服务已启动，但未获取到 Wi-Fi 地址"
+                            self.appendLog("未检测到 en0 IPv4 地址；请确认 iPhone 已连接 Wi-Fi/热点")
+                        }
                     case .failed(let error):
-                        self?.isRunning = false
-                        self?.status = "启动失败：\(error.localizedDescription)"
+                        self.isRunning = false
+                        self.downloadURL = nil
+                        self.status = "启动失败：\(error.localizedDescription)"
+                        self.appendLog("监听失败：\(error.localizedDescription)")
+                        self.listener?.cancel()
+                        self.listener = nil
                     case .cancelled:
-                        self?.isRunning = false
-                        self?.downloadURL = nil
-                        self?.status = "已停止"
+                        self.isRunning = false
+                        self.downloadURL = nil
+                        self.status = "已停止"
                     default:
                         break
                     }
@@ -65,7 +77,9 @@ final class LocalHTTPServer: ObservableObject {
             newListener.start(queue: queue)
             status = "正在启动…"
         } catch {
+            listener = nil
             status = "启动失败：\(error.localizedDescription)"
+            appendLog("无法创建监听服务：\(error.localizedDescription)")
         }
     }
 
@@ -75,6 +89,7 @@ final class LocalHTTPServer: ObservableObject {
         isRunning = false
         downloadURL = nil
         status = "已停止"
+        appendLog("传输服务已停止，旧下载链接失效")
     }
 
     private func handle(_ connection: NWConnection) {
@@ -98,7 +113,7 @@ final class LocalHTTPServer: ObservableObject {
                 return
             }
 
-            if accumulated.count > 16_384 || isComplete || error != nil {
+            if accumulated.count >= 16_384 || isComplete || error != nil {
                 self.sendSimple(connection, status: "400 Bad Request", body: "Bad Request")
                 return
             }
@@ -117,11 +132,14 @@ final class LocalHTTPServer: ObservableObject {
         let method = String(requestParts[0]).uppercased()
         let path = String(requestParts[1])
         guard method == "GET" || method == "HEAD" else {
-            sendSimple(connection, status: "405 Method Not Allowed", body: "Method Not Allowed", extra: "Allow: GET, HEAD\r\n")
+            sendSimple(connection, status: "405 Method Not Allowed", body: "Method Not Allowed",
+                       extra: "Allow: GET, HEAD\r\n")
+            appendLog("拒绝不支持的 HTTP 方法：\(method)")
             return
         }
         guard path == "/download/\(token)", let file = selectedFile else {
             sendSimple(connection, status: "404 Not Found", body: "Not Found")
+            appendLog("拒绝无效或过期的下载链接")
             return
         }
 
@@ -138,6 +156,7 @@ final class LocalHTTPServer: ObservableObject {
                 guard let bounds = parseRange(value, size: size) else {
                     sendSimple(connection, status: "416 Range Not Satisfiable", body: "Invalid Range",
                                extra: "Content-Range: bytes */\(size)\r\n")
+                    appendLog("拒绝无效的 Range 请求")
                     return
                 }
                 start = bounds.0
@@ -146,29 +165,39 @@ final class LocalHTTPServer: ObservableObject {
             }
 
             let length = size == 0 ? 0 : end - start + 1
-            let filename = file.lastPathComponent.replacingOccurrences(of: "\"", with: "_").replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
+            let filename = file.lastPathComponent
+                .replacingOccurrences(of: "\"", with: "_")
+                .replacingOccurrences(of: "\r", with: "")
+                .replacingOccurrences(of: "\n", with: "")
             var response = "HTTP/1.1 \(statusCode)\r\n"
             response += "Content-Type: application/vnd.android.package-archive\r\n"
             response += "Content-Length: \(length)\r\n"
             response += "Content-Disposition: attachment; filename=\"\(filename)\"\r\n"
             response += "Accept-Ranges: bytes\r\n"
+            response += "Cache-Control: no-store, no-cache, must-revalidate\r\n"
+            response += "X-Content-Type-Options: nosniff\r\n"
             response += "Connection: close\r\n"
             if statusCode.hasPrefix("206") {
                 response += "Content-Range: bytes \(start)-\(end)/\(size)\r\n"
             }
             response += "\r\n"
 
-            appendLog("\(method) \(statusCode) \(length) bytes")
+            appendLog("\(method) \(statusCode)，\(length) bytes")
             connection.send(content: Data(response.utf8), completion: .contentProcessed { [weak self] error in
-                guard let self, error == nil else { connection.cancel(); return }
+                guard let self, error == nil else {
+                    connection.cancel()
+                    return
+                }
                 if method == "HEAD" || length == 0 {
-                    connection.send(content: nil, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+                    connection.send(content: nil, isComplete: true,
+                                    completion: .contentProcessed { _ in connection.cancel() })
                 } else {
                     self.stream(file: file, connection: connection, offset: start, remaining: length)
                 }
             })
         } catch {
             sendSimple(connection, status: "500 Internal Server Error", body: "File Error")
+            appendLog("读取文件属性失败：\(error.localizedDescription)")
         }
     }
 
@@ -191,7 +220,8 @@ final class LocalHTTPServer: ObservableObject {
 
     private func stream(file: URL, connection: NWConnection, offset: Int64, remaining: Int64) {
         guard remaining > 0 else {
-            connection.send(content: nil, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+            connection.send(content: nil, isComplete: true,
+                            completion: .contentProcessed { _ in connection.cancel() })
             return
         }
         do {
@@ -200,16 +230,22 @@ final class LocalHTTPServer: ObservableObject {
             defer { try? handle.close() }
             let chunk = try handle.read(upToCount: Int(min(65_536, remaining))) ?? Data()
             guard !chunk.isEmpty else {
+                appendLog("文件读取提前结束")
                 connection.cancel()
                 return
             }
             connection.send(content: chunk, completion: .contentProcessed { [weak self] error in
-                guard let self, error == nil else { connection.cancel(); return }
+                guard let self, error == nil else {
+                    self?.appendLog("发送文件数据时连接中断")
+                    connection.cancel()
+                    return
+                }
                 self.stream(file: file, connection: connection,
                             offset: offset + Int64(chunk.count),
                             remaining: remaining - Int64(chunk.count))
             })
         } catch {
+            appendLog("读取文件失败：\(error.localizedDescription)")
             connection.cancel()
         }
     }
@@ -217,34 +253,35 @@ final class LocalHTTPServer: ObservableObject {
     private func sendSimple(_ connection: NWConnection, status: String, body: String, extra: String = "") {
         let data = Data(body.utf8)
         let header = "HTTP/1.1 \(status)\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: \(data.count)\r\n\(extra)Connection: close\r\n\r\n"
-        connection.send(content: Data(header.utf8) + data, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+        connection.send(content: Data(header.utf8) + data, isComplete: true,
+                        completion: .contentProcessed { _ in connection.cancel() })
     }
 
     private func appendLog(_ line: String) {
         DispatchQueue.main.async {
             self.logs.insert("\(Date().formatted(date: .omitted, time: .standard))  \(line)", at: 0)
-            self.logs = Array(self.logs.prefix(30))
+            self.logs = Array(self.logs.prefix(40))
         }
     }
 
     private func localIPAddress() -> String? {
-        var address: String?
         var interfaces: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&interfaces) == 0, let first = interfaces else { return nil }
         defer { freeifaddrs(interfaces) }
 
         for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let interface = pointer.pointee
-            guard let addr = interface.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) else { continue }
-            let name = String(cString: interface.ifa_name)
-            guard name == "en0" else { continue }
+            guard let addr = interface.ifa_addr,
+                  addr.pointee.sa_family == UInt8(AF_INET),
+                  String(cString: interface.ifa_name) == "en0" else { continue }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            let result = getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            let result = getnameinfo(addr, socklen_t(addr.pointee.sa_len),
+                                     &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
             if result == 0 {
-                address = String(cString: host)
-                break
+                let value = String(cString: host)
+                if value != "0.0.0.0" && !value.hasPrefix("127.") { return value }
             }
         }
-        return address
+        return nil
     }
 }
