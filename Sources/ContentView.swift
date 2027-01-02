@@ -5,15 +5,11 @@ import CryptoKit
 
 struct ContentView: View {
     @StateObject private var server = LocalHTTPServer()
-    @State private var showingImporter = false
+    @State private var showingDocumentPicker = false
     @State private var selectedFileName: String?
     @State private var selectedFileSize = "—"
     @State private var selectedFileSHA256 = "—"
     @State private var copied = false
-
-    private var apkType: UTType {
-        UTType(filenameExtension: "apk") ?? .data
-    }
 
     var body: some View {
         TabView {
@@ -25,9 +21,7 @@ struct ContentView: View {
                                 .lineLimit(2)
                             LabeledContent("文件大小", value: selectedFileSize)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("SHA-256")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                Text("SHA-256").font(.caption).foregroundColor(.secondary)
                                 Text(selectedFileSHA256)
                                     .font(.system(.caption2, design: .monospaced))
                                     .textSelection(.enabled)
@@ -38,7 +32,7 @@ struct ContentView: View {
                         }
 
                         Button {
-                            showingImporter = true
+                            showingDocumentPicker = true
                         } label: {
                             Label("选择 APK 文件", systemImage: "folder")
                         }
@@ -53,10 +47,7 @@ struct ContentView: View {
                         }
 
                         if let url = server.downloadURL {
-                            Text(url)
-                                .font(.footnote)
-                                .textSelection(.enabled)
-
+                            Text(url).font(.footnote).textSelection(.enabled)
                             Button {
                                 UIPasteboard.general.string = url
                                 copied = true
@@ -66,11 +57,7 @@ struct ContentView: View {
                         }
 
                         Button(server.isRunning ? "停止服务" : "启动下载服务") {
-                            if server.isRunning {
-                                server.stop()
-                            } else {
-                                server.start()
-                            }
+                            if server.isRunning { server.stop() } else { server.start() }
                             copied = false
                         }
                         .disabled(server.fileURL == nil && !server.isRunning)
@@ -85,78 +72,57 @@ struct ContentView: View {
 
                     Section("请求日志") {
                         if server.logs.isEmpty {
-                            Text("暂无请求记录")
-                                .foregroundColor(.secondary)
+                            Text("暂无请求记录").foregroundColor(.secondary)
                         } else {
                             ForEach(Array(server.logs.enumerated()), id: \.offset) { entry in
-                                Text(entry.element)
-                                    .font(.footnote)
-                                    .textSelection(.enabled)
+                                Text(entry.element).font(.footnote).textSelection(.enabled)
                             }
                         }
                     }
                 }
                 .navigationTitle("Buick Link")
             }
-            .tabItem {
-                Label("文件传输", systemImage: "arrow.up.arrow.down")
-            }
+            .tabItem { Label("文件传输", systemImage: "arrow.up.arrow.down") }
 
             DashboardView()
-                .tabItem {
-                    Label("仪表主题", systemImage: "gauge.with.dots.needle.67percent")
-                }
+                .tabItem { Label("仪表主题", systemImage: "gauge.with.dots.needle.67percent") }
         }
-        .fileImporter(
-            isPresented: $showingImporter,
-            allowedContentTypes: [apkType],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                guard url.pathExtension.lowercased() == "apk" else {
-                    server.status = "请选择 .apk 文件"
-                    return
-                }
-
-                let hasAccess = url.startAccessingSecurityScopedResource()
-                defer {
-                    if hasAccess { url.stopAccessingSecurityScopedResource() }
-                }
-
-                do {
-                    let destination = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
-                    try FileManager.default.copyItem(at: url, to: destination)
-                    server.setFile(destination)
-                    selectedFileName = url.lastPathComponent
-
-                    let attributes = try FileManager.default.attributesOfItem(atPath: destination.path)
-                    let bytes = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-                    selectedFileSize = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-                    selectedFileSHA256 = Self.sha256(of: destination)
-                    copied = false
-                    server.status = "已选择文件，等待启动服务"
-                } catch {
-                    server.status = "文件读取失败：\(error.localizedDescription)"
-                }
-
-            case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError {
-                    server.status = "选择文件失败：\(error.localizedDescription)"
+        .sheet(isPresented: $showingDocumentPicker) {
+            APKDocumentPicker { result in
+                switch result {
+                case .success(let url):
+                    guard url.pathExtension.lowercased() == "apk" else {
+                        server.status = "请选择 .apk 文件"
+                        return
+                    }
+                    do {
+                        let destination = FileManager.default.temporaryDirectory
+                            .appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+                        try FileManager.default.copyItem(at: url, to: destination)
+                        server.setFile(destination)
+                        selectedFileName = url.lastPathComponent
+                        let attributes = try FileManager.default.attributesOfItem(atPath: destination.path)
+                        let bytes = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+                        selectedFileSize = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+                        selectedFileSHA256 = Self.sha256(of: destination)
+                        copied = false
+                        server.status = "已选择文件，等待启动服务"
+                    } catch {
+                        server.status = "文件读取失败：\(error.localizedDescription)"
+                    }
+                case .failure(let error):
+                    if (error as NSError).code != NSUserCancelledError {
+                        server.status = "选择文件失败：\(error.localizedDescription)"
+                    }
                 }
             }
         }
-        .onDisappear {
-            server.stop()
-        }
+        .onDisappear { server.stop() }
     }
 
     private static func sha256(of url: URL) -> String {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return "无法读取文件" }
         defer { try? handle.close() }
-
         var hasher = SHA256()
         do {
             while true {
@@ -167,6 +133,38 @@ struct ContentView: View {
             return hasher.finalize().map { String(format: "%02x", $0) }.joined()
         } catch {
             return "计算失败"
+        }
+    }
+}
+
+private struct APKDocumentPicker: UIViewControllerRepresentable {
+    let completion: (Result<URL, Error>) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        // Present the native Files picker for general data, then validate .apk.
+        // This avoids relying on iOS having a registered APK-specific UTType.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let completion: (Result<URL, Error>) -> Void
+        init(completion: @escaping (Result<URL, Error>) -> Void) { self.completion = completion }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { return }
+            completion(.success(url))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            completion(.failure(NSError(domain: "BuickLink", code: NSUserCancelledError,
+                                         userInfo: [NSLocalizedDescriptionKey: "已取消选择"])))
         }
     }
 }
