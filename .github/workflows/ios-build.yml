@@ -7,6 +7,9 @@ on:
       - "Sources/**"
       - "Info.plist"
       - "project.yml"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "adbbridge/**"
       - ".github/workflows/ios-build.yml"
   pull_request:
     branches: [main]
@@ -14,6 +17,9 @@ on:
       - "Sources/**"
       - "Info.plist"
       - "project.yml"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "adbbridge/**"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
@@ -39,6 +45,22 @@ jobs:
           xcode-select -p
           xcodebuild -version
           swift --version
+
+      - name: Set up Java for Kotlin Multiplatform
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Build native ADB bridge
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :adbbridge:linkReleaseFrameworkIosArm64
 
       - name: Install XcodeGen
         run: |
