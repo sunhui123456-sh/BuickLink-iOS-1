@@ -84,7 +84,7 @@ struct ContentView: View {
             }
             .tabItem { Label("文件传输", systemImage: "arrow.up.arrow.down") }
 
-            CarConnectionView()
+            CarConnectionView(apkURL: server.fileURL)
                 .tabItem { Label("车机连接", systemImage: "car.side.wifi") }
 
             DashboardView()
