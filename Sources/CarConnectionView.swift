@@ -212,7 +212,6 @@ struct CarConnectionView: View {
                 }
             }
             .navigationTitle("车机连接")
-            .disabled(model.busy && false)
             .onAppear { model.start() }
             .onDisappear { model.stop() }
             .confirmationDialog(
