@@ -112,6 +112,12 @@ APK 中出现 Shizuku ADB 组件类名、配对码接收器、ADB mDNS 类和 Co
 
 ## 5. 下一阶段的工程工作
 
+### Windows 热点网络桥接
+
+当前已加入 Windows 10 TCP 双端口转发工具，供“iPhone 热点 → Windows 笔记本 → 车机热点”的网络结构使用。因为车机位于笔记本下游 NAT 网段，iPhone 的 mDNS 广播通常不能直接穿透到车机；工具让笔记本在 iPhone 可访问的网卡 IP 上监听两个端口，并把原始 TCP 字节流分别转发到车机的 ADB 配对端口和连接端口。TLS/ADB 内容不被解密或改写。
+
+iPhone BuickLink 同时增加手动 IP/端口入口，配合 Windows 转发工具即可避开 mDNS 跨网段限制。
+
 ### ADB 连接
 - 从可靠、可审计的 ADB 实现移植 TLS 配对协议，重点核实 SPAKE2+、证书/密钥生命周期和 ADB packet framing。
 - iOS Keychain 保存用户授权密钥；提供明确的配对/解除配对操作。
@@ -132,5 +138,6 @@ APK 中出现 Shizuku ADB 组件类名、配对码接收器、ADB mDNS 类和 Co
 - APK / 安装器静态分析：已完成初步线索整理。
 - iOS APK 文件选择与局域网传输：已改源码，待 CI 编译及真机验证。
 - ADB mDNS 发现、ADB TLS 配对、只读 Shell 诊断及用户确认后的 APK 安装：已接入源码，待 CI 编译及车机实测。
+- Windows 双端口 TCP 桥：已加入源码和独立 Windows EXE 构建工作流，待构建产物验证。
 - CarVista bootstrap / 设备注册服务：已定位静态接口线索，尚未接入；不会复用第三方授权票据。
 - HF3 仪表真实控制：未完成，仍需协议/实车证据。
