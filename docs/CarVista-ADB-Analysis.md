@@ -90,6 +90,19 @@ APK 中出现 Shizuku ADB 组件类名、配对码接收器、ADB mDNS 类和 Co
 
 ## 4. 已提交的 BuickLink 改造
 
+### 4.1 ADB 原生连接桥
+
+已引入开源 Kotlin Multiplatform ADB 客户端 Kadb 2.2.0（Apache-2.0），其项目文档列明 iOS arm64 支持无线配对、ADB Shell、文件传输和 APK 安装。BuickLink 通过独立的 `ADBBridge` framework 调用该库，而不是自行重写 SPAKE2+ / TLS 握手。
+
+当前桥接层提供：
+- 标准 ADB mDNS 服务发现，包含配对端口和连接端口；
+- 用户输入车机显示的 6 位配对码，执行标准 ADB 无线配对；
+- 连接成功后读取型号、Android 版本和 SDK 版本（只读）；
+- 用户明确确认后，将已选择的 APK 通过 ADB install 命令安装到车机。
+
+注意：Kadb 默认主机身份存储是内存型；在完成 iOS Keychain 持久化之前，应用重启后可能需要重新配对。安装成功与否仍由车机 Android 包管理器和系统策略决定。
+
+
 - 修复 iOS 文件选择流程：用系统 Files picker 选择通用文件，再校验扩展名为 APK。
 - 保留 APK 文件名、大小和 SHA-256 展示。
 - 改进本地 HTTP 下载服务状态、随机令牌、GET/HEAD、Range 分段下载和请求日志。
@@ -118,6 +131,6 @@ APK 中出现 Shizuku ADB 组件类名、配对码接收器、ADB mDNS 类和 Co
 
 - APK / 安装器静态分析：已完成初步线索整理。
 - iOS APK 文件选择与局域网传输：已改源码，待 CI 编译及真机验证。
-- ADB mDNS 发现：已加源码，待 CI 编译及车机实测。
-- ADB TLS 配对、Shell、CarVista bootstrap：未完成。
+- ADB mDNS 发现、ADB TLS 配对、只读 Shell 诊断及用户确认后的 APK 安装：已接入源码，待 CI 编译及车机实测。
+- CarVista bootstrap / 设备注册服务：已定位静态接口线索，尚未接入；不会复用第三方授权票据。
 - HF3 仪表真实控制：未完成，仍需协议/实车证据。
