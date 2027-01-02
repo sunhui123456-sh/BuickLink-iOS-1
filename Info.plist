@@ -21,7 +21,12 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Buick Link uses your local Wi-Fi network to let a compatible vehicle head unit download an APK file you selected.</string>
+    <string>Buick Link uses your local Wi-Fi network to discover compatible vehicle ADB services and transfer files you selected.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_adb-tls-pairing._tcp</string>
+        <string>_adb-tls-connect._tcp</string>
+    </array>
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
     <key>UILaunchScreen</key>
