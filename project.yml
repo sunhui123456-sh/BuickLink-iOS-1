@@ -18,3 +18,5 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         CODE_SIGNING_ALLOWED: "NO"
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/adbbridge/build/bin/iosArm64/releaseFramework"
+        OTHER_LDFLAGS: "$(inherited) -framework ADBBridge"
